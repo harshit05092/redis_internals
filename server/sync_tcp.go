@@ -1,0 +1,66 @@
+package server
+
+import (
+	"io"
+	"log"
+	"net"
+	"strconv"
+
+	"github.com/harshit05090/redis_internals/config"
+)
+
+func readCommand(c net.Conn) (string, error) {
+	var buf []byte = make([]byte, 512)
+
+	n, err := c.Read(buf[:])
+	if err != nil {
+		return "", err
+	}
+	return string(buf[:n]), nil
+}
+
+func respond(cmd string, c net.Conn) error {
+	if _, err := c.Write([]byte(cmd)); err != nil {
+		return err
+	}
+	return nil
+}
+
+func RunSyncTCPServer() {
+	log.Println("Starting the redis server on ", config.Host, config.Port)
+	var con_client int = 0
+	lsnr, err := net.Listen("tcp", config.Host+":"+strconv.Itoa(config.Port))
+
+	if err != nil {
+		log.Println(err)
+	}
+
+	for {
+		c, err := lsnr.Accept()
+		if err != nil {
+			log.Println(err)
+		}
+
+		con_client += 1
+
+		log.Println("Client connected with address ", c.RemoteAddr(), "Concurrent client : ", con_client)
+
+		for {
+			cmd, err := readCommand(c)
+
+			if err != nil {
+				c.Close()
+				con_client -= 1
+				log.Println("Client dissconnected:", c.RemoteAddr(), "Concurrent connection:", con_client)
+				if err == io.EOF {
+					break
+				}
+				log.Println(err)
+			}
+			log.Println(cmd)
+			if err := respond(cmd, c); err != nil {
+				log.Print("Error write:", err)
+			}
+		}
+	}
+}
